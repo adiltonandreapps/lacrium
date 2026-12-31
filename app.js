@@ -1488,14 +1488,28 @@ function telaUsuario(id, modo) {
     campo('Usuário para entrar', 'name="usuario" autocapitalize="none" spellcheck="false" autocomplete="off" required value="' + esc(u.usuario) + '"', 'Pode ser um e-mail ou um nome curto, sem espaço nem acento. Não precisa ser Gmail.') + campo('E-mail para avisos', 'name="email" type="email" autocomplete="off" placeholder="Opcional" value="' + esc(u.email) + '"', 'Recebe um resumo por dia com prazos e pedidos, só quando houver.') +
     (eu ? '' : campo(id ? 'Nova senha provisória' : 'Senha provisória', 'name="senha" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="' + min + '"' + (id ? '' : ' required'), (id ? 'Deixe em branco para manter a atual.' : 'O app pede uma senha nova no primeiro acesso.') + ' Pelo menos ' + min + ' caracteres.')) +
     (eu ? '' : (chefe ? '<fieldset data-perfil><legend>Perfil</legend><div class="escolha">' + [['usuario', 'Usuário', 'Vê só os setores que você escolher'], ['auditor', 'Auditor', 'Vê tudo e o histórico, sem mudar nada. Bom para controle interno'], ['admin', 'Administrador', 'Vê tudo e cuida de usuários, setores e regras']].map(function (p) { return '<label><input type="radio" name="perfil" value="' + p[0] + '"' + (u.perfil === p[0] ? ' checked' : '') + '><span><b>' + p[1] + '</b><small>' + p[2] + '</small></span></label>'; }).join('') + '</div></fieldset>' : '') +
-      '<fieldset data-ac><legend>Acesso em cada setor</legend><div class="acessos">' + D.setores.map(function (s) { return '<label><span>' + etqSetor(s.id) + '</span><select data-s="' + esc(s.id) + '" aria-label="Acesso em ' + esc(s.nome) + '">' + opcoes([['', 'Não vê'], ['ver', 'Só vê'], ['guardar', 'Vê e guarda'], ['cuidar', 'Cuida: também apaga e vê os confidenciais']].slice(0, s.nivel + 1), u.acessos[s.id] || '') + '</select></label>'; }).join('') + '</div></fieldset>' +
-      (chefe ? '<fieldset data-priv><legend>Privilégios</legend>' + ['Nos setores dele', 'Da empresa toda'].map(function (g, i) { return '<h4>' + g + '</h4><div class="privs">' + PRIV.filter(function (p) { return p[4] === i; }).map(function (p) { return '<label class="marcar"><input type="checkbox" data-p="' + p[0] + '"' + ((id && u.perfil === 'usuario' ? u.pode[p[0]] : p[3]) ? ' checked' : '') + '><span>' + p[1] + '<small>' + p[2] + '</small></span></label>'; }).join('') + '</div>'; }).join('') + '</fieldset>' : '')) +
+      '<fieldset data-ac><legend>Acesso em cada setor</legend><div class="acessos">' + D.setores.map(function (s) { return '<label><span>' + etqSetor(s.id) + '</span><select data-s="' + esc(s.id) + '" aria-label="Acesso em ' + esc(s.nome) + '">' + opcoes([['', 'Não vê'], ['ver', 'Só vê'], ['guardar', 'Vê e guarda'], ['cuidar', 'Cuida: também apaga e vê os confidenciais']].slice(0, s.nivel + 1), u.acessos[s.id] || '') + '</select></label>'; }).join('') + '</div></fieldset>') +
+    (chefe ? '<fieldset data-priv><legend>Privilégios</legend><p class="aviso az" data-nota hidden></p>' + ['Nos setores dele', 'Da empresa toda'].map(function (g, i) { return '<h4>' + g + '</h4><div class="privs">' + PRIV.filter(function (p) { return p[4] === i; }).map(function (p) { return '<label class="marcar"><input type="checkbox" data-p="' + p[0] + '"' + ((id && u.perfil === 'usuario' ? u.pode[p[0]] : p[3]) ? ' checked' : '') + '><span>' + p[1] + '<small>' + p[2] + '</small></span></label>'; }).join('') + '</div>'; }).join('') +'</fieldset>' : '') +
     (id && !eu ? '<label class="marcar"><input type="checkbox" name="ativo"' + (u.ativo ? ' checked' : '') + '><span>Acesso liberado<small>Desmarque quando a pessoa sair da empresa. Ela é desconectada na hora</small></span></label>' + (u.temDuas ? '<label class="marcar"><input type="checkbox" name="zerar"><span>Desligar as duas etapas<small>Quando a pessoa perdeu o celular</small></span></label>' : '') : '') +
     '<p class="erro" role="alert"></p><button class="bt p t" type="submit">Salvar</button></form>');
   f.classList.add('media');
   var form = $('form', f), ac = $('[data-ac]', f);
   var pv = $('[data-priv]', f), qual = function () { return eu ? D.eu.perfil : chefe ? form.elements.perfil.value : 'usuario'; };
-  function mostra() { [ac, pv].forEach(function (e) { if (e) e.style.display = qual() === 'usuario' ? '' : 'none'; }); }
+  /* Administrador e auditor têm acesso fixo: as opções aparecem marcadas e travadas, com o motivo. */
+  var antes = null;
+  function mostra() {
+    var q = qual(), livre = q === 'usuario', cx = pv ? Array.from(pv.querySelectorAll('[data-p]')) : [];
+    if (ac) ac.style.display = livre ? '' : 'none';
+    if (!pv) return;
+    if (livre && antes) { cx.forEach(function (e) { e.checked = antes[e.dataset.p]; }); antes = null; }
+    if (!livre) {
+      if (!antes) { antes = {}; cx.forEach(function (e) { antes[e.dataset.p] = e.checked; }); }
+      cx.forEach(function (e) { e.checked = q === 'admin' || e.dataset.p === 'baixar' || e.dataset.p === 'historico'; });
+    }
+    cx.forEach(function (e) { e.disabled = !livre; });
+    var n = $('[data-nota]', pv); n.hidden = livre;
+    n.innerHTML = ic('chave') + '<span>' + (eu ? 'Este é o seu cadastro. Você é administrador e já pode tudo. Para mudar os privilégios de outra pessoa, volte à lista e abra o cadastro dela.' : q === 'admin' ? 'O administrador já pode tudo. Para escolher o que esta pessoa pode fazer, mude o perfil para Usuário.' : 'O auditor vê tudo e não muda nada. Para escolher o que esta pessoa pode fazer, mude o perfil para Usuário.') + '</span>';
+  }
   form.addEventListener('change', mostra); mostra();
   /* Só os acessos: os dados do cadastro ficam escondidos, sem mudar. */
   if (modo === 'priv') Array.from(form.children).forEach(function (e) { if (e.matches('.grade, .campo')) e.style.display = 'none'; });

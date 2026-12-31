@@ -224,3 +224,4 @@ input[type=range]{padding:0;accent-color:var(--marca)}
 /* pessoas e privilégios */
 .pessoa{flex-wrap:wrap}.pessoa .txt{flex:1 1 200px}.pessoa .acoes2{margin-left:auto}
 [data-priv] h4{margin:10px 0 6px;font:600 .95rem/1.3 var(--tit);color:var(--suave)}.privs{border:1px solid var(--linha);border-radius:10px;background:var(--papel);overflow:hidden}.privs .marcar{padding:10px 12px;align-items:flex-start}.privs .marcar+.marcar{border-top:1px solid var(--linha)}.privs small{display:block;color:var(--suave)}
+.privs .marcar:has(input:disabled){color:var(--suave)}[data-nota]{margin-bottom:8px}
