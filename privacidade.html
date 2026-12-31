@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacidade · Lacrium</title>
+  <meta name="author" content="Adilton Andre">
+  <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="texto">
+<p><a class="link" href="./">Voltar ao Lacrium</a></p>
+<h1>Privacidade</h1>
+<p class="sub">Atualizado em 31 de dezembro de 2026.</p>
+<p>O Lacrium guarda documentos de empresas e órgãos no Google Drive da própria organização. Esta página explica o que acontece com os dados.</p>
+<h2>Quem é quem na LGPD</h2>
+<p>A empresa ou o órgão que registra o Lacrium decide o que guardar e quem vê: é o <b>controlador</b>. O desenvolvedor mantém o app funcionando e trata os dados em nome dela: é o <b>operador</b>. Quem quiser acessar, corrigir ou excluir dados que estão em um documento deve falar com a empresa.</p>
+<h2>Onde ficam os documentos</h2>
+<p>Em uma pasta do Lacrium, no Google Drive da conta que registrou a empresa, junto com uma planilha de controle: usuários, setores, dados dos documentos, histórico e o texto lido deles. O desenvolvedor não guarda cópia dos documentos.</p>
+<h2>O que o app acessa no Google da empresa</h2>
+<ul><li>Nome e e-mail da conta, para identificar o registro.</li><li>Somente os arquivos que o próprio Lacrium criou e a pasta escolhida (permissão <b>drive.file</b>). O app não vê o resto do Drive.</li></ul>
+<h2>O que passa pelo servidor</h2>
+<p>Para conferir a permissão de cada usuário, os arquivos passam pelo servidor do Lacrium, que roda no Google Apps Script, na conta do desenvolvedor. Eles são repassados e não ficam armazenados lá. O servidor guarda a autorização que a empresa deu ao entrar com o Google, para a equipe usar o app sem Gmail. O painel do desenvolvedor não tem nenhuma função que abra documentos.</p>
+<h2>Usuários e histórico</h2>
+<p>Senhas e PIN são guardados embaralhados e não podem ser lidos. O app registra quem entrou, abriu, baixou, mudou, aprovou e eliminou, com data e tipo de aparelho. O administrador e o auditor da empresa veem esse histórico.</p>
+<p>A tela de entrada mostra o nome, a logomarca, a cor e o recado da empresa a quem digitar o código dela, antes da senha.</p>
+<h2>Leitura do texto para a busca</h2>
+<p>O Google lê uma cópia temporária dentro do Drive da empresa, e o app apaga essa cópia em seguida. O texto fica só na planilha da empresa e aparece apenas para quem já pode ver aquele documento.</p>
+<h2>Leitura para preencher a ficha</h2>
+<p>Quando você escolhe um arquivo, ele já sobe para o Drive da empresa e o texto é lido para sugerir os dados. Se você desistir, o arquivo vai para a lixeira do Drive. As sugestões também usam o que a própria empresa já guardou.</p>
+<h2>Comando de voz</h2>
+<p>É opcional. Quem transforma o som em texto é o serviço do navegador (como Google, Microsoft ou Apple), com as regras de privacidade dele. O Lacrium não recebe nem guarda o som. O administrador pode desligar em Empresa.</p>
+<h2>Avisos por e-mail</h2>
+<p>Quem tem e-mail no cadastro recebe, no máximo uma vez por dia, um resumo de prazos e pedidos, enviado pela conta do desenvolvedor. Documento confidencial aparece sem o nome. O administrador pode desligar.</p>
+<h2>Pasta do scanner</h2>
+<p>É opcional, no computador. O navegador só lê a pasta que a pessoa escolher, com o app aberto. Nada sobe antes de alguém clicar em Guardar.</p>
+<h2>Links externos</h2>
+<p>Quem recebe um link abre só aquele documento, até o prazo. A empresa pode cancelar o link ou desligar essa função.</p>
+<h2>O que o desenvolvedor recebe</h2>
+<p>Nome da empresa, nome, e-mail e WhatsApp do responsável, prazo da assinatura, pagamentos registrados e a data do último uso. Servem para liberar, renovar, cobrar e dar suporte. Não são vendidos nem usados para propaganda de terceiros.</p>
+<h2>No aparelho</h2>
+<p>O navegador guarda o que mantém a pessoa conectada e a aparência da empresa. Quando um documento está sendo preenchido ou falta internet para enviar, a ficha e o arquivo ficam neste computador até serem guardados ou descartados. Fichas que ninguém terminou somem quando a pessoa abre o app depois de 7 dias. No app, só aparecem para quem as digitou, mas não ficam criptografadas: em computador compartilhado, use um usuário do Windows para cada pessoa. Não há cookies de propaganda nem rastreadores.</p>
+<h2>Como cancelar o acesso</h2>
+<p>Em <a class="link" href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>, com a conta que registrou a empresa, retire o acesso do Lacrium. O app para de funcionar para toda a equipe, e os arquivos continuam no Drive da empresa. Para excluir os dados do registro, escreva para <a class="link" href="mailto:adiltonandre@gmail.com">adiltonandre@gmail.com</a>.</p>
+<p>O uso das informações recebidas das APIs do Google segue a <a class="link" href="https://developers.google.com/terms/api-services-user-data-policy">Política de Dados do Usuário dos Serviços de API do Google</a>, inclusive os requisitos de uso limitado.</p>
+<p class="sub" style="margin-top:30px">Desenvolvido por Adilton Andre · <a class="link" href="mailto:adiltonandre@gmail.com">adiltonandre@gmail.com</a></p>
+</div>
+</body>
+</html>
