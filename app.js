@@ -384,6 +384,8 @@ function procurarDentro() {
 /* ---------- dados ---------- */
 function admin() { return D.eu.perfil === 'admin'; }
 function auditor() { return D.eu.perfil === 'auditor'; }
+function pode(k) { return admin() || !!(D.eu.pode && D.eu.pode[k]); }
+function setoresTodos() { return D.todosSetores || D.setores; }
 function guardaEm() { return D.setores.filter(function (s) { return s.nivel >= 2; }); }
 function setor(id) { return D.setores.find(function (s) { return s.id === id; }) || { nome: '?', sigla: '', cor: '#475569', nivel: 0 }; }
 function tipo(id) { return D.tiposDoc.find(function (t) { return t.id === id; }) || { nome: 'Sem tipo', guardaAnos: 0, destino: '' }; }
@@ -412,13 +414,15 @@ function guardaCumprida() { return ativos().filter(function (d) { var g = guarda
 function paraMim() { return D.tarefas.filter(function (t) { return t.minha && t.situacao === 'aberta'; }); }
 function numeros(s) { return String(s || '').replace(/[.\-\/\s]/g, ''); }
 function mostraDoc(s) { return s.length === 11 ? s.replace(/(...)(...)(...)(..)/, '$1.$2.$3-$4') : s.length === 14 ? s.replace(/(..)(...)(...)(....)(..)/, '$1.$2.$3/$4-$5') : s; }
-function podeBaixar(d) { return D.empresa.baixar === 'sim' || setor(d.setorId).nivel >= 2; }
+function podeBaixar(d) { return pode('baixar') && (D.empresa.baixar === 'sim' || setor(d.setorId).nivel >= 2); }
 
 /* ---------- casca ---------- */
 function abas() {
   var l = [['inicio', 'inicio', 'Início'], ['docs', 'pasta', 'Documentos'], ['tarefas', 'tarefa', 'Encaminhados'], ['prazos', 'relogio', 'Prazos']];
-  if (admin() || auditor()) l.push(['historico', 'historico', 'Histórico']);
-  if (admin()) l.push(['usuarios', 'familia', 'Usuários'], ['estrutura', 'etiqueta', 'Setores e tipos'], ['empresa', 'predio', 'Empresa']);
+  if (pode('historico')) l.push(['historico', 'historico', 'Histórico']);
+  if (pode('usuarios')) l.push(['usuarios', 'familia', 'Usuários']);
+  if (pode('setores')) l.push(['estrutura', 'etiqueta', 'Setores e tipos']);
+  if (admin()) l.push(['empresa', 'predio', 'Empresa']);
   l.push(['duvidas', 'ajuda', 'Dúvidas e leis']);
   return l;
 }
@@ -1107,7 +1111,7 @@ async function verDoc(id) {
   if (!d) return avisar('Este documento não está na sua lista. Atualize em Conta.', true);
   var s = setor(d.setorId), t = tipo(d.tipoId), n = s.nivel, g = guardaAte(d), fora = !!d.apagadoEm;
   var f = abrir(cab(d.titulo, true) + '<div class="ficha"><div class="ver"><div class="carrega"><span class="giro"></span><span>Trazendo o documento…</span></div></div><div class="dados"><div class="cabdoc">' + carimbo(d.protocolo) + etqSetor(d.setorId) + (d.sigilo === 'confidencial' ? '<span class="conf">' + ic('cadeado') + 'Confidencial</span>' : '') + '</div>' +
-    '<div class="acoes">' + (podeBaixar(d) ? botaoItem('data-baixar disabled', 'baixar', 'Baixar', 'p') + botaoItem('data-enviar hidden', 'enviar', 'Enviar') : '') + (n >= 2 && !fora ? botaoItem('data-enc disabled', 'tarefa', 'Encaminhar') + botaoItem('data-a="editar" data-id="' + esc(id) + '"', 'lapis', 'Editar') + botaoItem('data-versao', 'versoes', 'Nova versão') + (D.empresa.links === 'sim' && d.sigilo !== 'confidencial' ? botaoItem('data-link disabled', 'link', 'Link externo') : '') : '') + botaoItem('data-etq', 'imprimir', 'Etiqueta') + (n >= 3 && !fora ? botaoItem('data-a="apagar" data-id="' + esc(id) + '"', 'lixo', 'Apagar', 'x') : '') + '</div>' +
+    '<div class="acoes">' + (podeBaixar(d) ? botaoItem('data-baixar disabled', 'baixar', 'Baixar', 'p') + botaoItem('data-enviar hidden', 'enviar', 'Enviar') : '') + (n >= 2 && !fora ? (pode('encaminhar') ? botaoItem('data-enc disabled', 'tarefa', 'Encaminhar') : '') + (pode('editar') ? botaoItem('data-a="editar" data-id="' + esc(id) + '"', 'lapis', 'Editar') + botaoItem('data-versao', 'versoes', 'Nova versão') : '') + (pode('link') && D.empresa.links === 'sim' && d.sigilo !== 'confidencial' ? botaoItem('data-link disabled', 'link', 'Link externo') : '') : '') + botaoItem('data-etq', 'imprimir', 'Etiqueta') + (n >= 3 && !fora && pode('apagar') ? botaoItem('data-a="apagar" data-id="' + esc(id) + '"', 'lixo', 'Apagar', 'x') : '') + '</div>' +
     '<dl>' + linhaDl('Tipo', esc(t.nome) + (t.classe ? '\n' + esc(t.classe) : '')) + linhaDl('Número', esc(d.numero)) + linhaDl('Interessado', esc(d.interessado)) + linhaDl('CPF ou CNPJ', esc(mostraDoc(d.cpfCnpj))) + linhaDl('Data', dataBr(d.data)) + linhaDl('Validade', selo(d)) + linhaDl('Valor', d.valor !== null ? dinheiro(d.valor) : '') + linhaDl('Observação', esc(d.obs)) +
     linhaDl('Papel original', esc(d.local)) + linhaDl('Guardar até', g === 'permanente' ? 'Guarda permanente' : dataBr(g)) + linhaDl('Dados pessoais', d.pessoais ? 'Contém (LGPD)' : '') + linhaDl('Arquivo', (d.origem === 'digitalizado' ? 'Papel digitalizado' : 'Arquivo digital') + '\n' + ext(d) + ', ' + tamanho(d.tamanho) + (d.paginas > 1 ? ', ' + d.paginas + ' páginas' : '')) +
     linhaDl('Guardado', quando(d.criadoEm) + (d.criadoPor ? '\npor ' + esc(d.criadoPor) : '')) + linhaDl('Busca no texto', { sim: 'Pronta', vazio: 'Não achei letras', falhou: 'Não consegui ler' }[d.lido] || 'Ainda não foi lido') + '</dl>' +
@@ -1460,27 +1464,44 @@ function telaEditar(id) {
 var PERFIS = { admin: 'Administrador', auditor: 'Auditor', usuario: 'Usuário' }, NIVEL = { ver: 'Só vê', guardar: 'Vê e guarda', cuidar: 'Cuida do setor' };
 function htmlUsuarios() {
   var l = D.usuarios.slice().sort(function (a, b) { return b.ativo - a.ativo || a.nome.localeCompare(b.nome, 'pt-BR'); }), lim = D.licenca.limiteUsuarios, at = l.filter(function (u) { return u.ativo; }).length;
-  return titulo('Usuários', plural(at, 'ativo', 'ativos') + (lim ? ' de ' + lim + ' no plano' : ''), '<button class="bt p peq" data-a="usuarioForm" data-id="">' + ic('mais') + 'Novo usuário</button>') + '<section class="bloco">' + l.map(function (u) {
+  return titulo('Usuários', plural(at, 'ativo', 'ativos') + (lim ? ' de ' + lim + ' no plano' : ''), '<button class="bt p peq" data-a="usuarioForm" data-id="">' + ic('mais') + 'Novo usuário</button>') + (admin() && l.filter(function (u) { return u.ativo && u.perfil === 'admin'; }).length < 2 ? '<section class="aviso espera">' + ic('escudo') + '<span><b>Só há um administrador</b><br>Crie outro de reserva. Se você esquecer a senha ou sair, a empresa não fica parada.</span><button class="bt p peq" data-a="novoAdmin">Criar administrador</button></section>' : '') + '<section class="bloco">' + l.map(function (u) {
     var ac = Object.keys(u.acessos).map(function (k) { return setor(k).sigla || setor(k).nome; }).join(', ');
-    return item('usuarioForm', u.id, '<span class="bola"' + (u.ativo ? '' : ' style="opacity:.4"') + '>' + esc(u.nome.charAt(0).toUpperCase()) + '</span>', u.nome + (u.cargo ? ', ' + u.cargo : ''), u.usuario + ' · ' + (!u.ativo ? 'Acesso bloqueado' : u.perfil === 'usuario' ? ac : PERFIS[u.perfil]) + (u.temDuas ? ' · duas etapas' : ''));
-  }).join('') + '</section><section class="bloco">' + item('convidar', '', ic('enviar'), 'Código da empresa: ' + D.empresa.codigo, 'Mandar o link de entrada para a equipe') + '</section>';
+    var dif = u.perfil === 'usuario' ? PRIV.filter(function (p) { return u.pode[p[0]] !== p[3]; }).length : 0;
+    return '<div class="item pessoa"><span class="bola"' + (u.ativo ? '' : ' style="opacity:.4"') + '>' + esc(u.nome.charAt(0).toUpperCase()) + '</span><span class="txt">' + esc(u.nome + (u.cargo ? ', ' + u.cargo : '')) + '<small>' + esc(u.usuario + ' · ' + (!u.ativo ? 'Acesso bloqueado' : u.perfil === 'usuario' ? ac || 'sem setor' : PERFIS[u.perfil]) + (dif ? ' · ' + plural(dif, 'privilégio mudado', 'privilégios mudados') : '') + (u.temDuas ? ' · duas etapas' : '')) + '</small></span><span class="acoes2"><button class="bt peq" data-a="usuarioForm" data-id="' + esc(u.id) + '">' + ic('lapis') + 'Editar</button>' + (u.id === D.eu.id ? '' : '<button class="bt peq" data-a="privilegios" data-id="' + esc(u.id) + '">' + ic('chave') + 'Privilégios</button>') + '</span></div>';
+  }).join('') + (l.length ? '' : '<div class="vazio"><p>Aqui aparecem as pessoas que você pode cadastrar.</p></div>') + '</section><section class="bloco">' + item('convidar', '', ic('enviar'), 'Código da empresa: ' + D.empresa.codigo, 'Mandar o link de entrada para a equipe') + '</section>';
 }
-function telaUsuario(id) {
-  var u = D.usuarios.find(function (x) { return x.id === id; }) || { id: '', nome: '', usuario: '', cargo: '', email: '', perfil: 'usuario', acessos: {}, ativo: true }, eu = id === D.eu.id, min = D.empresa.minSenha;
-  var f = abrir(cab(id ? 'Editar usuário' : 'Novo usuário') + '<form autocomplete="off"><div class="grade">' + campo('Nome', 'name="nome" maxlength="60" required value="' + esc(u.nome) + '"') + campo('Cargo ou função', 'name="cargo" maxlength="60" placeholder="Opcional" value="' + esc(u.cargo) + '"') + '</div>' +
+/* chave, nome, explicação, padrão (o mesmo do servidor), grupo */
+var PRIV = [
+  ['baixar', 'Baixar e imprimir', 'Em setor onde só vê, também depende da regra da tela Empresa', true, 0],
+  ['editar', 'Editar e trocar o arquivo', 'Precisa de Vê e guarda, ou mais, no setor', true, 0],
+  ['encaminhar', 'Encaminhar para outra pessoa', 'Precisa de Vê e guarda, ou mais, no setor', true, 0],
+  ['link', 'Criar link para gente de fora', 'Precisa de Vê e guarda, ou mais, no setor', true, 0],
+  ['apagar', 'Apagar e restaurar', 'Manda para a lixeira. Precisa cuidar do setor', true, 0],
+  ['eliminar', 'Eliminar de vez', 'Tira da lixeira para sempre, depois do prazo de guarda. Precisa cuidar do setor', false, 1],
+  ['historico', 'Ver o histórico da empresa', 'Mostra o que todos fizeram, com o nome dos documentos, até os confidenciais', false, 1],
+  ['usuarios', 'Cadastrar e editar usuários', 'Só de quem tem os mesmos acessos ou menos. Não cria administrador nem muda privilégios', false, 1],
+  ['setores', 'Criar e editar setores e tipos', 'Muda também o prazo de guarda dos documentos', false, 1]
+];
+function telaUsuario(id, modo) {
+  var u = D.usuarios.find(function (x) { return x.id === id; }) || { id: '', nome: '', usuario: '', cargo: '', email: '', perfil: modo === 'admin' ? 'admin' : 'usuario', acessos: {}, pode: {}, ativo: true }, eu = id === D.eu.id, chefe = admin(), min = D.empresa.minSenha;
+  var f = abrir(cab(modo === 'priv' ? 'Privilégios de ' + u.nome : id ? 'Editar usuário' : modo === 'admin' ? 'Novo administrador' : 'Novo usuário') + '<form autocomplete="off"><div class="grade">' + campo('Nome', 'name="nome" maxlength="60" required value="' + esc(u.nome) + '"') + campo('Cargo ou função', 'name="cargo" maxlength="60" placeholder="Opcional" value="' + esc(u.cargo) + '"') + '</div>' +
     campo('Usuário para entrar', 'name="usuario" autocapitalize="none" spellcheck="false" autocomplete="off" required value="' + esc(u.usuario) + '"', 'Pode ser um e-mail ou um nome curto, sem espaço nem acento. Não precisa ser Gmail.') + campo('E-mail para avisos', 'name="email" type="email" autocomplete="off" placeholder="Opcional" value="' + esc(u.email) + '"', 'Recebe um resumo por dia com prazos e pedidos, só quando houver.') +
     (eu ? '' : campo(id ? 'Nova senha provisória' : 'Senha provisória', 'name="senha" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="' + min + '"' + (id ? '' : ' required'), (id ? 'Deixe em branco para manter a atual.' : 'O app pede uma senha nova no primeiro acesso.') + ' Pelo menos ' + min + ' caracteres.')) +
-    (eu ? '' : '<fieldset><legend>Perfil</legend><div class="escolha">' + [['usuario', 'Usuário', 'Vê só os setores que você escolher'], ['auditor', 'Auditor', 'Vê tudo e o histórico, sem mudar nada. Bom para controle interno'], ['admin', 'Administrador', 'Vê tudo e cuida de usuários, setores e regras']].map(function (p) { return '<label><input type="radio" name="perfil" value="' + p[0] + '"' + (u.perfil === p[0] ? ' checked' : '') + '><span><b>' + p[1] + '</b><small>' + p[2] + '</small></span></label>'; }).join('') + '</div></fieldset>' +
-      '<fieldset data-ac><legend>Acesso em cada setor</legend><div class="acessos">' + D.setores.map(function (s) { return '<label><span>' + etqSetor(s.id) + '</span><select data-s="' + esc(s.id) + '" aria-label="Acesso em ' + esc(s.nome) + '">' + opcoes([['', 'Não vê'], ['ver', 'Só vê'], ['guardar', 'Vê e guarda'], ['cuidar', 'Cuida: também apaga e vê os confidenciais']], u.acessos[s.id] || '') + '</select></label>'; }).join('') + '</div></fieldset>') +
+    (eu ? '' : (chefe ? '<fieldset data-perfil><legend>Perfil</legend><div class="escolha">' + [['usuario', 'Usuário', 'Vê só os setores que você escolher'], ['auditor', 'Auditor', 'Vê tudo e o histórico, sem mudar nada. Bom para controle interno'], ['admin', 'Administrador', 'Vê tudo e cuida de usuários, setores e regras']].map(function (p) { return '<label><input type="radio" name="perfil" value="' + p[0] + '"' + (u.perfil === p[0] ? ' checked' : '') + '><span><b>' + p[1] + '</b><small>' + p[2] + '</small></span></label>'; }).join('') + '</div></fieldset>' : '') +
+      '<fieldset data-ac><legend>Acesso em cada setor</legend><div class="acessos">' + D.setores.map(function (s) { return '<label><span>' + etqSetor(s.id) + '</span><select data-s="' + esc(s.id) + '" aria-label="Acesso em ' + esc(s.nome) + '">' + opcoes([['', 'Não vê'], ['ver', 'Só vê'], ['guardar', 'Vê e guarda'], ['cuidar', 'Cuida: também apaga e vê os confidenciais']].slice(0, s.nivel + 1), u.acessos[s.id] || '') + '</select></label>'; }).join('') + '</div></fieldset>' +
+      (chefe ? '<fieldset data-priv><legend>Privilégios</legend>' + ['Nos setores dele', 'Da empresa toda'].map(function (g, i) { return '<h4>' + g + '</h4><div class="privs">' + PRIV.filter(function (p) { return p[4] === i; }).map(function (p) { return '<label class="marcar"><input type="checkbox" data-p="' + p[0] + '"' + ((id && u.perfil === 'usuario' ? u.pode[p[0]] : p[3]) ? ' checked' : '') + '><span>' + p[1] + '<small>' + p[2] + '</small></span></label>'; }).join('') + '</div>'; }).join('') + '</fieldset>' : '')) +
     (id && !eu ? '<label class="marcar"><input type="checkbox" name="ativo"' + (u.ativo ? ' checked' : '') + '><span>Acesso liberado<small>Desmarque quando a pessoa sair da empresa. Ela é desconectada na hora</small></span></label>' + (u.temDuas ? '<label class="marcar"><input type="checkbox" name="zerar"><span>Desligar as duas etapas<small>Quando a pessoa perdeu o celular</small></span></label>' : '') : '') +
     '<p class="erro" role="alert"></p><button class="bt p t" type="submit">Salvar</button></form>');
   f.classList.add('media');
   var form = $('form', f), ac = $('[data-ac]', f);
-  function mostra() { if (ac) ac.style.display = form.elements.perfil.value === 'usuario' ? '' : 'none'; }
+  var pv = $('[data-priv]', f), qual = function () { return eu ? D.eu.perfil : chefe ? form.elements.perfil.value : 'usuario'; };
+  function mostra() { [ac, pv].forEach(function (e) { if (e) e.style.display = qual() === 'usuario' ? '' : 'none'; }); }
   form.addEventListener('change', mostra); mostra();
+  /* Só os acessos: os dados do cadastro ficam escondidos, sem mudar. */
+  if (modo === 'priv') Array.from(form.children).forEach(function (e) { if (e.matches('.grade, .campo')) e.style.display = 'none'; });
   aoEnviar(form, 'Salvando…', async function (c) {
     var a = {}; form.querySelectorAll('[data-s]').forEach(function (s) { if (s.value) a[s.dataset.s] = s.value; });
-    var n = await comCerteza(function (x) { return chamar('salvarUsuario', x); }, { id: u.id, nome: c.nome.value, cargo: c.cargo.value, email: c.email.value, usuario: c.usuario.value, senha: c.senha ? c.senha.value : '', perfil: eu ? 'admin' : c.perfil.value, acessos: a, ativo: c.ativo ? c.ativo.checked : true, zerarDuas: !!(c.zerar && c.zerar.checked) });
+    var n = await comCerteza(function (x) { return chamar('salvarUsuario', x); }, { id: u.id, nome: c.nome.value, cargo: c.cargo.value, email: c.email.value, usuario: c.usuario.value, senha: c.senha ? c.senha.value : '', perfil: qual(), acessos: a, pode: pv ? Array.from(form.querySelectorAll('[data-p]')).reduce(function (o, e) { o[e.dataset.p] = e.checked; return o; }, {}) : undefined, ativo: c.ativo ? c.ativo.checked : true, zerarDuas: !!(c.zerar && c.zerar.checked) });
     if (id) Object.assign(u, n); else D.usuarios.push(n);
     if (eu) { D.eu.nome = n.nome; D.eu.usuario = n.usuario; D.eu.cargo = n.cargo; }
     var senha = c.senha ? c.senha.value : '';
@@ -1499,7 +1520,7 @@ function textoGuarda(t) { return t.destino === 'permanente' ? 'Guarda permanente
 function htmlEstrutura() {
   function bt(a, t) { return '<button class="bt peq" data-a="' + a + '" data-id="">' + ic('mais') + t + '</button>'; }
   function qtd(k, id) { return ativos().filter(function (d) { return d[k] === id; }).length; }
-  return titulo('Setores e tipos', 'Setor diz de quem é o documento. Tipo diz o que ele é e por quanto tempo guardar.') + '<div class="colunas meio"><div>' + bloco('Setores', D.setores.map(function (s) { return item('setorForm', s.id, '<span class="bola" style="--c:' + esc(s.cor) + '">' + esc((s.sigla || s.nome).slice(0, 4)) + '</span>', s.nome, plural(qtd('setorId', s.id), 'documento', 'documentos')); }).join(''), bt('setorForm', 'Setor')) + '</div><div>' +
+  return titulo('Setores e tipos', 'Setor diz de quem é o documento. Tipo diz o que ele é e por quanto tempo guardar.') + '<div class="colunas meio"><div>' + bloco('Setores', setoresTodos().map(function (s) { return item('setorForm', s.id, '<span class="bola" style="--c:' + esc(s.cor) + '">' + esc((s.sigla || s.nome).slice(0, 4)) + '</span>', s.nome, plural(qtd('setorId', s.id), 'documento', 'documentos')); }).join(''), bt('setorForm', 'Setor')) + '</div><div>' +
     bloco('Tipos de documento', D.tiposDoc.map(function (t) { return item('tipoForm', t.id, ic('etiqueta'), t.nome, (t.classe ? t.classe + ' · ' : '') + textoGuarda(t)); }).join(''), bt('tipoForm', 'Tipo')) + '</div></div>';
 }
 async function excluir(f, acao, id, t, s, depois) {
@@ -1509,11 +1530,11 @@ async function excluir(f, acao, id, t, s, depois) {
   tampa();
 }
 function telaSetor(id) {
-  var s = D.setores.find(function (x) { return x.id === id; }) || { id: '', nome: '', sigla: '', cor: D.cores[D.setores.length % D.cores.length] };
+  var s = setoresTodos().find(function (x) { return x.id === id; }) || { id: '', nome: '', sigla: '', cor: D.cores[setoresTodos().length % D.cores.length] };
   var f = abrir(cab(id ? 'Editar setor' : 'Novo setor') + '<form>' + campo('Nome', 'name="nome" maxlength="60" required value="' + esc(s.nome) + '"') + campo('Sigla', 'name="sigla" maxlength="6" autocapitalize="characters" placeholder="Ex.: RH" value="' + esc(s.sigla) + '"') +
     '<fieldset><legend>Cor</legend><div class="quebra">' + D.cores.map(function (c, i) { return '<label class="chip" style="--c:' + c + '"><input type="radio" name="cor" value="' + c + '" aria-label="Cor ' + (i + 1) + '"' + (c === s.cor ? ' checked' : '') + '><i style="width:22px;height:22px"></i></label>'; }).join('') + '</div></fieldset><p class="erro" role="alert"></p><button class="bt p t" type="submit">Salvar</button>' + (id ? '<button class="bt x t" type="button" data-ex>Excluir setor</button>' : '') + '</form>');
-  aoEnviar($('form', f), 'Salvando…', async function (c) { var n = await chamar('salvarSetor', { id: s.id, nome: c.nome.value, sigla: c.sigla.value, cor: c.cor.value }); if (id) Object.assign(s, n); else D.setores.push(n); fechar(f); desenhar(); avisar('Setor salvo.'); });
-  if (id) $('[data-ex]', f).onclick = function () { excluir(f, 'excluirSetor', id, 'Excluir ' + s.nome + '?', 'Só é possível se não houver documentos nele.', function () { D.setores = D.setores.filter(function (x) { return x.id !== id; }); D.usuarios.forEach(function (u) { delete u.acessos[id]; }); }); };
+  aoEnviar($('form', f), 'Salvando…', async function (c) { var n = await chamar('salvarSetor', { id: s.id, nome: c.nome.value, sigla: c.sigla.value, cor: c.cor.value }); if (id) { Object.assign(s, n); Object.assign(setor(id), n); } else setoresTodos().push(n); fechar(f); desenhar(); avisar('Setor salvo.'); });
+  if (id) $('[data-ex]', f).onclick = function () { excluir(f, 'excluirSetor', id, 'Excluir ' + s.nome + '?', 'Só é possível se não houver documentos nele.', function () { D.setores = D.setores.filter(function (x) { return x.id !== id; }); if (D.todosSetores) D.todosSetores = D.todosSetores.filter(function (x) { return x.id !== id; }); D.usuarios.forEach(function (u) { delete u.acessos[id]; }); }); };
 }
 function telaTipo(id) {
   var t = D.tiposDoc.find(function (x) { return x.id === id; }) || { id: '', nome: '', classe: '', guardaAnos: 0, destino: '' };
@@ -1655,12 +1676,12 @@ function telaLicenca() {
 }
 function telaLixeira() {
   var l = D.documentos.filter(function (d) { return d.apagadoEm; }).sort(function (a, b) { return b.apagadoEm.localeCompare(a.apagadoEm); });
-  abrir(cab('Lixeira', true) + (l.length ? '<p class="sub" style="margin-bottom:16px">Nada é eliminado sozinho. Toque em um documento para restaurar' + (admin() ? ' ou eliminar' : '') + '.</p><div class="lista">' + l.map(function (d) { return linhaDoc(d, 'daLixeira'); }).join('') + '</div>' : '<div class="vazio"><h2>Lixeira vazia</h2></div>'), { cheia: true });
+  abrir(cab('Lixeira', true) + (l.length ? '<p class="sub" style="margin-bottom:16px">Nada é eliminado sozinho. Toque em um documento para restaurar' + (pode('eliminar') ? ' ou eliminar' : '') + '.</p><div class="lista">' + l.map(function (d) { return linhaDoc(d, 'daLixeira'); }).join('') + '</div>' : '<div class="vazio"><h2>Lixeira vazia</h2></div>'), { cheia: true });
   buscarMinis();
 }
 function telaDaLixeira(id) {
   var d = doc(id), g = guardaAte(d), presa = g === 'permanente' || g && g >= hoje();
-  var f = abrir(cab(d.protocolo) + '<div class="pilha"><p><b>' + esc(d.titulo) + '</b></p><p class="sub">Foi para a lixeira em ' + quando(d.apagadoEm) + (g ? '. ' + (g === 'permanente' ? 'Guarda permanente' : 'Guardar até ' + dataBr(g)) : '') + '</p>' + (setor(d.setorId).nivel >= 3 ? '<button class="bt p t" data-r>Restaurar</button>' : '') + (admin() ? presa ? '<p class="aviso">' + ic('relogio') + '<span>Não pode ser eliminado: ' + (g === 'permanente' ? 'o tipo é de guarda permanente.' : 'o prazo de guarda ainda não acabou.') + '</span></p>' : '<form>' + '<div class="aviso"><span><b>Antes de eliminar</b><br>' + (D.empresa.tipo === 'publico' ? 'Documento público só pode ser eliminado com autorização, depois da avaliação da comissão, do edital e do prazo. Destruir documento público sem isso pode ser crime.' : 'Confira se já passou o prazo de guarda e se não há processo, fiscalização ou pedido em aberto.') + ' <button type="button" class="link" data-leis>O que a lei diz</button></span></div>' + campo('Motivo da eliminação', 'name="motivo" maxlength="200" required placeholder="Ex.: prazo de guarda cumprido"', 'Fica no histórico. O arquivo ainda costuma passar 30 dias na lixeira do Google Drive.') + (D.empresa.tipo === 'publico' ? campo('Autorização (edital ou termo)', 'name="autorizacao" maxlength="100" required placeholder="Ex.: Edital 02/2026"') : '') + '<label class="marcar"><input type="checkbox" name="ciente" required><span>Conferi e assumo esta decisão pela empresa</span></label>' + '<p class="erro" role="alert"></p><button class="bt px t" type="submit">Eliminar de vez</button></form>' : '') + '</div>');
+  var f = abrir(cab(d.protocolo) + '<div class="pilha"><p><b>' + esc(d.titulo) + '</b></p><p class="sub">Foi para a lixeira em ' + quando(d.apagadoEm) + (g ? '. ' + (g === 'permanente' ? 'Guarda permanente' : 'Guardar até ' + dataBr(g)) : '') + '</p>' + (setor(d.setorId).nivel >= 3 && pode('apagar') ? '<button class="bt p t" data-r>Restaurar</button>' : '') + (pode('eliminar') && setor(d.setorId).nivel >= 3 ? presa ? '<p class="aviso">' + ic('relogio') + '<span>Não pode ser eliminado: ' + (g === 'permanente' ? 'o tipo é de guarda permanente.' : 'o prazo de guarda ainda não acabou.') + '</span></p>' : '<form>' + '<div class="aviso"><span><b>Antes de eliminar</b><br>' + (D.empresa.tipo === 'publico' ? 'Documento público só pode ser eliminado com autorização, depois da avaliação da comissão, do edital e do prazo. Destruir documento público sem isso pode ser crime.' : 'Confira se já passou o prazo de guarda e se não há processo, fiscalização ou pedido em aberto.') + ' <button type="button" class="link" data-leis>O que a lei diz</button></span></div>' + campo('Motivo da eliminação', 'name="motivo" maxlength="200" required placeholder="Ex.: prazo de guarda cumprido"', 'Fica no histórico. O arquivo ainda costuma passar 30 dias na lixeira do Google Drive.') + (D.empresa.tipo === 'publico' ? campo('Autorização (edital ou termo)', 'name="autorizacao" maxlength="100" required placeholder="Ex.: Edital 02/2026"') : '') + '<label class="marcar"><input type="checkbox" name="ciente" required><span>Conferi e assumo esta decisão pela empresa</span></label>' + '<p class="erro" role="alert"></p><button class="bt px t" type="submit">Eliminar de vez</button></form>' : '') + '</div>');
   async function depois(msg) { fecharTudo(); desenhar(); telaLixeira(); avisar(msg); }
   var r = $('[data-r]', f);
   if (r) r.onclick = async function () { tampa('Restaurando…'); try { await chamar('restaurarDocumento', { id: id }); d.apagadoEm = ''; depois('Documento restaurado.'); } catch (e) { falhou(e); } tampa(); };
@@ -1701,7 +1722,7 @@ function abrirPainel() { clearInterval(vigia); fecharTudo(); Painel.abrir(functi
 var TOQUES = {
   google: irAoGoogle, registrar: function () { telaRegistrar(); }, voltarEntrada: function () { telaEntrar(); }, verConta: function () { verConta(); }, outroPedido: telaPedido,
   outraConta: function () { clearInterval(vigia); Memoria.gravar('conta', ''); Memoria.gravar('painel', ''); telaEntrar(); }, painel: abrirPainel, instalar: Instalar.abrir, convidar: function () { telaConvite(); },
-  fechar: tentarFechar, guardar: function () { telaGuardar(); }, ver: verDoc, editar: telaEditar, usuarioForm: telaUsuario, setorForm: telaSetor, tipoForm: telaTipo, exportar: exportar, exportarHist: exportarHist,
+  fechar: tentarFechar, guardar: function () { telaGuardar(); }, ver: verDoc, editar: telaEditar, usuarioForm: telaUsuario, privilegios: function (id) { telaUsuario(id, 'priv'); }, novoAdmin: function () { telaUsuario('', 'admin'); }, setorForm: telaSetor, tipoForm: telaTipo, exportar: exportar, exportarHist: exportarHist,
   listaElim: listaElim,
   maisHist: function () { maisHist(); }, pin: telaDefinirPin, duas: telaDuas, aparelhos: telaAparelhos, licenca: telaLicenca, senha: telaSenha, lixeira: telaLixeira, daLixeira: telaDaLixeira, ajuda: telaAjuda, responder: telaResponder,
   filaAbrir: function (id) { var l = Fila.l.find(function (x) { return x.id === id; }); if (l) telaFicha(l.itens, l.scan, { rascunho: l }); },

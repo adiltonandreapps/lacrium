@@ -140,7 +140,7 @@ var { console, Logger, UrlFetchApp, SpreadsheetApp, PropertiesService, CacheServ
  */
 
 var CONFIG = {
-  VERSAO: '1.0',           // mudou? escreva o que mudou em Novidades.gs
+  VERSAO: '1.1',           // mudou? escreva o que mudou em Novidades.gs
   TEXTO_MAX: 12000,          // letras guardadas por documento para a busca (uma célula aceita 50 mil)
   LEITURAS_SEGUIDAS: 100,
   TAMANHO_MAX_MB: 20,
@@ -251,33 +251,33 @@ function acoes_() {
     desligarDuas: { f: desligarDuas_ },
     enviarParte: { f: enviarParte_, licenca: true, docs: true },
     salvarDocumento: { f: salvarDocumento_, licenca: true, docs: true },
-    novaVersao: { f: novaVersao_, licenca: true, docs: true },
-    editarDocumento: { f: editarDocumento_, docs: true },
+    novaVersao: { f: novaVersao_, doc: 'editar', licenca: true, docs: true },
+    editarDocumento: { f: editarDocumento_, doc: 'editar', docs: true },
     detalhes: { f: detalhes_, docs: true },
     conferirArquivo: { f: conferirArquivo_, docs: true },
     abrirArquivo: { f: abrirArquivo_, docs: true },
-    registrarDownload: { f: registrarDownload_, docs: true },
+    registrarDownload: { f: registrarDownload_, doc: 'baixar', docs: true },
     miniaturas: { f: miniaturas_, docs: true },
     lerAntes: { f: lerAntes_, licenca: true, docs: true },
     descartarEnvio: { f: descartarEnvio_, docs: true },
     lerTexto: { f: lerTexto_, licenca: true, docs: true },
     buscarTexto: { f: buscarTexto_, docs: true },
     favoritar: { f: favoritar_, docs: true },
-    apagarDocumento: { f: apagarDocumento_, docs: true },
-    restaurarDocumento: { f: restaurarDocumento_, docs: true },
-    eliminarDocumento: { f: eliminarDocumento_, admin: true, docs: true, unico: true },
-    criarLink: { f: criarLink_, licenca: true, docs: true, unico: true },
-    cancelarLink: { f: cancelarLink_, docs: true },
-    encaminhar: { f: encaminhar_, licenca: true, docs: true },
+    apagarDocumento: { f: apagarDocumento_, doc: 'apagar', docs: true },
+    restaurarDocumento: { f: restaurarDocumento_, doc: 'apagar', docs: true },
+    eliminarDocumento: { f: eliminarDocumento_, pode: 'eliminar', docs: true, unico: true },
+    criarLink: { f: criarLink_, doc: 'link', licenca: true, docs: true, unico: true },
+    cancelarLink: { f: cancelarLink_, doc: 'link', docs: true },
+    encaminhar: { f: encaminhar_, doc: 'encaminhar', licenca: true, docs: true },
     responderTarefa: { f: responderTarefa_, docs: true, unico: true },
     cancelarTarefa: { f: cancelarTarefa_ },
-    salvarSetor: { f: salvarSetor_, admin: true, unico: true },
-    excluirSetor: { f: excluirSetor_, admin: true, docs: true },
-    salvarUsuario: { f: salvarUsuario_, admin: true, unico: true },
-    salvarTipo: { f: salvarTipo_, admin: true, unico: true },
-    excluirTipo: { f: excluirTipo_, admin: true, docs: true },
+    salvarSetor: { f: salvarSetor_, pode: 'setores', unico: true },
+    excluirSetor: { f: excluirSetor_, pode: 'setores', docs: true },
+    salvarUsuario: { f: salvarUsuario_, pode: 'usuarios', unico: true },
+    salvarTipo: { f: salvarTipo_, pode: 'setores', unico: true },
+    excluirTipo: { f: excluirTipo_, pode: 'setores', docs: true },
     salvarEmpresa: { f: salvarEmpresa_, admin: true },
-    historico: { f: historico_, auditoria: true },
+    historico: { f: historico_, pode: 'historico' },
     conferirLicenca: { f: conferirLicenca_, admin: true },
     assinar: { f: assinar_, admin: true }
   };
@@ -302,7 +302,9 @@ function api_(acao, token, d) {
   if (u.pin && !regra.semPin) exigirPin_(token, acao === 'inicio' && d.abertura);
   if (!regra.semDuas && faltaDuas_(u)) falha_('Ligue a verificação em duas etapas para continuar.', 'LIGAR_DUAS');
   if (regra.admin && u.perfil !== 'admin') falha_('Só o administrador pode fazer isso.');
-  if (regra.auditoria && u.perfil !== 'admin' && u.perfil !== 'auditor') falha_('Só o administrador e o auditor veem o histórico.');
+  if (regra.pode && !pode_(u, regra.pode)) falha_(regra.pode === 'historico' ? 'Só o administrador, o auditor e quem o administrador autorizar veem o histórico.' : 'Só o administrador, ou quem ele autorizar, pode fazer isso.');
+  /* Só o "não" explícito é barrado aqui; o resto (setor, confidencial) cada ação confere, sem contar o que existe. */
+  if (regra.doc && u.perfil === 'usuario' && !pode_(u, regra.doc)) falha_('O administrador não liberou isso para o seu usuário.');
   if (regra.licenca) exigirLicenca_();
   /* A resposta se perdeu no caminho e o aparelho mandou o mesmo pedido outra vez: devolve a resposta pronta, sem fazer de novo. */
   var k = regra.unico && /^[\w-]{20,50}$/.test(String(d.pedido || '')) ? 'ped_' + BASE.id + '_' + u.id + '_' + d.pedido : '', cache = CacheService.getScriptCache(), pronta = k && cache.get(k);
@@ -1031,6 +1033,26 @@ function nivel_(u, setorId) {
   return tem_(a, setorId) ? NIVEIS[a[setorId]] : 0;
 }
 
+/* Privilégios de cada usuário, além do acesso por setor. O valor é o de quem ainda não foi mexido.
+   Ficam na coluna "acessos", junto dos setores, como nao:link ou sim:usuarios: só o que foge do padrão. */
+var PRIVILEGIOS = { baixar: true, editar: true, encaminhar: true, link: true, apagar: true, historico: false, usuarios: false, setores: false, eliminar: false };
+function pode_(u, k) {
+  if (u.perfil === 'admin') return true;
+  if (u.perfil === 'auditor') return k === 'historico' || k === 'baixar';
+  var l = lista_(u.acessos);
+  return PRIVILEGIOS[k] ? l.indexOf('nao:' + k) < 0 : l.indexOf('sim:' + k) >= 0;
+}
+function privilegios_(u) { var r = {}; Object.keys(PRIVILEGIOS).forEach(function (k) { r[k] = pode_(u, k); }); return r; }
+
+/* Quem recebeu o privilégio "usuarios" só mexe em quem tem, no máximo, os mesmos acessos que ele.
+   Sem isso, bastaria trocar a senha de alguém com mais acesso para entrar no lugar dele. */
+function cuidaDe_(u, y) {
+  if (u.perfil === 'admin') return true;
+  if (y.perfil !== 'usuario' || y.id === u.id || pode_(y, 'usuarios')) return false;
+  var a = acessos_(y);
+  return Object.keys(a).every(function (s) { return nivel_(u, s) >= NIVEIS[a[s]]; }) && Object.keys(PRIVILEGIOS).every(function (k) { return !pode_(y, k) || pode_(u, k); });
+}
+
 /* ===================== Administração ===================== */
 
 function inicio_(d, u) {
@@ -1040,13 +1062,14 @@ function inicio_(d, u) {
   docs.forEach(function (x) { if (!x.apagadoEm) visiveis[x.id] = true; });
   return {
     maxMB: CONFIG.TAMANHO_MAX_MB, parteMB: CONFIG.PARTE_MB, cores: CORES, tipos: Object.keys(TIPOS), versao: CONFIG.VERSAO,
-    novidades: novidadesPara_(u), licenca: licencaVisivel_(u), empresa: empresaVisivel_(admin),
-    eu: { id: u.id, nome: u.nome, usuario: u.usuario, cargo: u.cargo, perfil: u.perfil, temPin: !!u.pin, temDuas: !!u.duas },
+    novidades: novidadesPara_(u), licenca: licencaVisivel_(u), empresa: Object.assign(empresaVisivel_(admin), pode_(u, 'usuarios') ? { codigo: cliente_atual_().empresa } : {}),
+    eu: { id: u.id, nome: u.nome, usuario: u.usuario, cargo: u.cargo, perfil: u.perfil, pode: privilegios_(u), temPin: !!u.pin, temDuas: !!u.duas },
     setores: ler_('Setores').filter(function (s) { return nivel_(u, s.id); }).map(function (s) { return setorPublico_(s, u); }),
+    todosSetores: !admin && pode_(u, 'setores') ? ler_('Setores').map(function (s) { return setorPublico_(s, u); }) : null,
     tiposDoc: ler_('Tipos').map(tipoPublico_),
     tarefas: minhasTarefas_(u, visiveis),
     documentos: docs.map(function (x) { return publico_(x, u, nomes); }),
-    usuarios: admin ? usuarios.map(usuarioPublico_) : []
+    usuarios: pode_(u, 'usuarios') ? usuarios.filter(function (y) { return cuidaDe_(u, y); }).map(usuarioPublico_) : []
   };
 }
 
@@ -1059,7 +1082,7 @@ function empresaVisivel_(admin) {
 function setorPublico_(s, u) { return { id: s.id, nome: s.nome, sigla: s.sigla, cor: s.cor, nivel: nivel_(u, s.id) }; }
 function tipoPublico_(t) { return { id: t.id, nome: t.nome, classe: String(t.classe), guardaAnos: Number(t.guardaAnos) || 0, destino: t.destino }; }
 function usuarioPublico_(x) {
-  return { id: x.id, nome: x.nome, usuario: x.usuario, cargo: x.cargo, email: x.email, perfil: x.perfil, acessos: acessos_(x), ativo: !!x.ativo, temDuas: !!x.duas, ultimoAcesso: x.ultimoAcesso };
+  return { id: x.id, nome: x.nome, usuario: x.usuario, cargo: x.cargo, email: x.email, perfil: x.perfil, acessos: acessos_(x), pode: privilegios_(x), ativo: !!x.ativo, temDuas: !!x.duas, ultimoAcesso: x.ultimoAcesso };
 }
 
 function salvarEmpresa_(d, u) {
@@ -1162,10 +1185,13 @@ function emailDe_(v, login) {
 }
 
 function salvarUsuario_(d, u) {
+  var chefe = u.perfil === 'admin';
   var nome = texto_(d.nome, 60, 'Informe o nome.'), login = login_(d.usuario), ativo = d.ativo !== false;
   var perfil = ['admin', 'auditor', 'usuario'].indexOf(d.perfil) >= 0 ? d.perfil : 'usuario';
   var email = emailDe_(d.email, login);
   if (!d.id || d.senha) validarSenha_(d.senha, login);
+  if (!chefe && perfil !== 'usuario') falha_('Só o administrador cria outro administrador ou auditor.');
+  if (!chefe && d.id === u.id) falha_('Você não pode mudar os seus próprios acessos. Peça ao administrador.');
   if (d.id === u.id && (perfil !== 'admin' || !ativo)) falha_('Você não pode tirar o seu próprio acesso de administrador.');
   if (d.id === u.id && d.senha) falha_('Para mudar a sua senha, use a tela Conta.');
   var hash = d.senha ? gerarSenha_(d.senha) : '', limite = licenca_().limiteUsuarios || 0, antigo = '';
@@ -1180,6 +1206,13 @@ function salvarUsuario_(d, u) {
     var pedido = d.acessos && typeof d.acessos === 'object' ? d.acessos : {};
     var acessos = perfil !== 'usuario' ? [] : ler_('Setores').filter(function (s) { return tem_(pedido, s.id) && tem_(NIVEIS, pedido[s.id]); }).map(function (s) { return s.id + ':' + pedido[s.id]; });
     if (perfil === 'usuario' && !acessos.length) falha_('Escolha o acesso em pelo menos um setor.');
+    if (!chefe && acessos.some(function (a) { a = a.split(':'); return nivel_(u, a[0]) < NIVEIS[a[1]]; })) falha_('Você só pode dar o acesso que você mesmo tem no setor.');
+    if (!chefe && eu && !cuidaDe_(u, eu)) falha_('Só o administrador muda o cadastro desta pessoa.');
+    /* Privilégios: o administrador escolhe. Outra pessoa não dá nem tira; em cadastro novo, quem cria não passa o que não tem. */
+    if (perfil === 'usuario') Object.keys(PRIVILEGIOS).forEach(function (k) {
+      var padrao = PRIVILEGIOS[k], quer = chefe && d.pode && typeof d.pode === 'object' && tem_(d.pode, k) ? d.pode[k] === true : eu && eu.perfil === 'usuario' ? pode_(eu, k) : chefe ? padrao : padrao && pode_(u, k);
+      if (quer !== padrao) acessos.push((quer ? 'sim:' : 'nao:') + k);
+    });
     var y = d.id ? achar_('Usuarios', d.id) : { id: novoId_(), criadoEm: agora_(), ultimoAcesso: '', pin: '', duas: '', novidades: CONFIG.VERSAO };
     antigo = d.id ? y.perfil + '|' + y.acessos + '|' + !!y.ativo : '';
     y.nome = nome; y.usuario = login; y.cargo = String(d.cargo || '').trim().slice(0, 60); y.email = email; y.perfil = perfil; y.acessos = acessos.join(','); y.ativo = ativo;
@@ -1526,14 +1559,14 @@ function guardaAte_(x) {
   return Number(t.guardaAnos) ? somarMeses_(x.data || String(x.criadoEm).slice(0, 10), Number(t.guardaAnos) * 12) : '';
 }
 
-/* Só o administrador, só o que já está na lixeira, sempre com o motivo. O registro fica no histórico. */
+/* Só o administrador ou quem ele autorizou (e que cuida do setor), só o que já está na lixeira, sempre com o motivo. O registro fica no histórico. */
 function eliminarDocumento_(d, u) {
   var motivo = texto_(d.motivo, 200, 'Escreva o motivo da eliminação.'), versoes = [];
   if (motivo.length < 5) falha_('Explique um pouco melhor o motivo da eliminação.');
   /* Órgão público: Lei 8.159/1991, art. 9º. O app não confere a autorização, só exige que ela seja informada e registra. */
   var autorizacao = config_('tipo') === 'publico' ? texto_(d.autorizacao, 100, 'Informe a autorização: o número do edital ou do termo de eliminação.') : '';
   var x = comTrava_(function () {
-    var y = docDoUsuario_(d.id, u), ate = guardaAte_(y);
+    var y = docDoUsuario_(d.id, u, 3), ate = guardaAte_(y);
     if (!y.apagadoEm) falha_('Mande o documento para a lixeira primeiro.');
     if (ate === 'permanente') falha_('Este tipo de documento é de guarda permanente e não pode ser eliminado.');
     if (ate && ate >= hoje_()) falha_('O prazo de guarda vai até ' + ate.split('-').reverse().join('/') + '. Antes disso, o documento não pode ser eliminado.');
@@ -2379,6 +2412,10 @@ function extrair_(bruto, tipos, cnpjProprio) {
  * Se faltar o texto da versão, o teste falha e o PUBLICAR não segue.
  */
 var NOVIDADES = [
+  { versao: '1.1', data: '2026-12-31', itens: [
+    { t: 'Privilégios de cada usuário', d: 'Em Usuários, clique em Privilégios para liberar ou tirar o que a pessoa pode fazer: baixar, editar, apagar, criar link, ver o histórico, cadastrar usuários e mais.', perfis: ['admin'] },
+    { t: 'Administrador de reserva', d: 'Se a empresa tiver um administrador só, o app lembra de criar outro.', perfis: ['admin'] }
+  ] },
   { versao: '1.0', data: '2026-12-31', itens: [
     { t: 'Bem-vindo ao Lacrium', d: 'Os documentos da empresa em um lugar só, com protocolo, setores e controle de quem vê o quê.' },
     { t: 'Preenche sozinho', d: 'Envie o arquivo: o app lê e sugere os dados da ficha. Confira antes de guardar.' },
